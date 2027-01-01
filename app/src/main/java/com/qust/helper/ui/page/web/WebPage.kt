@@ -63,12 +63,15 @@ import androidx.navigation.navOptions
 import com.qust.helper.R
 import com.qust.helper.data.Keys
 import com.qust.helper.data.Page
+import com.qust.helper.data.api.QustApi
 import com.qust.helper.model.account.Account
 import com.qust.helper.model.account.EASAccount
 import com.qust.helper.model.account.IPassAccount
 import com.qust.helper.model.account.NeedLoginException
+import com.qust.helper.model.account.VpnEASAccount
 import com.qust.helper.ui.widget.AppWidgets
 import com.qust.helper.ui.widget.Toast
+import com.qust.helper.utils.VpnEncodeUtils
 import com.qust.helper.viewmodel.eas.BaseEasViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -208,12 +211,24 @@ object WebPage {
 
 	class EasWebViewModel : WebPageViewModel{
 		constructor(application: Application) : this(application, EASAccount.getInstance())
-		private constructor(application: Application, account: Account) : super(application, account, "${account.scheme}://${account.host}/jwglxt/xtgl/index_initMenu.html")
+		private constructor(application: Application, account: Account) : super(
+			application,
+			account,
+			if(account is VpnEASAccount) {
+				"https://${QustApi.VPN_HOST}/${VpnEncodeUtils.encryptUrl(account.scheme, account.host, QustApi.EA_MAIN_MENU)}"
+			} else {
+				"${account.scheme}://${account.host}/${QustApi.EA_MAIN_MENU}"
+			}
+		)
 	}
 
 	class IpassWebViewModel : WebPageViewModel{
 		constructor(application: Application) : this(application, IPassAccount.getInstance())
-		private constructor(application: Application, account: Account) : super(application, account, "${account.scheme}://${account.host}/https/77726476706e69737468656265737421f9b95089342426557a1dc7af96/tp_up/view?m=up#act=portal/viewhome")
+		private constructor(application: Application, account: Account) : super(
+			application,
+			account,
+			"${account.scheme}://${account.host}/${VpnEncodeUtils.encryptUrl("https", QustApi.PORTAL_HOST, "/")}"
+		)
 	}
 
 	open class WebPageViewModel(application: Application, val account: Account, var startUrl: String): BaseEasViewModel(application){
@@ -239,8 +254,13 @@ object WebPage {
 						val cookieManager = CookieManager.getInstance()
 						cookieManager.removeAllCookies(null)
 						cookieManager.setAcceptCookie(true)
+						val cookieOrigin = if(account is VpnEASAccount) {
+							"https://${QustApi.VPN_HOST}"
+						} else {
+							"${account.scheme}://${account.host}"
+						}
 						for(cookieString in account.getCookie()) {
-							cookieManager.setCookie("${account.scheme}://${account.host}", cookieString.toString())
+							cookieManager.setCookie(cookieOrigin, cookieString.toString())
 						}
 						cookieManager.flush()
 						isLogin = true
@@ -262,7 +282,7 @@ object WebPage {
 			webView.isVerticalScrollBarEnabled = true
 			webView.settings.also { webSettings ->
 				webSettings.allowFileAccess = true
-				webSettings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+				webSettings.cacheMode = WebSettings.LOAD_DEFAULT
 				webSettings.domStorageEnabled = true
 				webSettings.javaScriptEnabled = true
 				webSettings.loadWithOverviewMode = true

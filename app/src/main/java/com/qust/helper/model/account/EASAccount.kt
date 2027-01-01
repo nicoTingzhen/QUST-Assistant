@@ -1,6 +1,5 @@
 package com.qust.helper.model.account
 
-import android.util.Base64
 import androidx.lifecycle.MutableLiveData
 import com.qust.helper.data.Data
 import com.qust.helper.data.Keys
@@ -14,6 +13,10 @@ import com.qust.helper.data.room.Mark
 import com.qust.helper.model.Logger
 import com.qust.helper.utils.CodeUtils
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import okio.ByteString
+import okio.ByteString.Companion.decodeBase64
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -105,16 +108,38 @@ open class EASAccount protected constructor(): Account(
 
 		val rsaPassword = encrypt(password, publicKey) ?: throw IOException("RSA加密出错")
 
-		postNoRedirect(
+		val loginResult: Pair<Int, String?> = postNoRedirect(
 			QustApi.EA_LOGIN, FormBody.Builder()
 				.add("csrftoken", csrfToken)
+				.add("language", "zh_CN")
 				.add("yhm", account)
 				.add("mm", rsaPassword)
 				.build()
 		).use {
-			val code: Int = it.code
-			return code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307
+			Pair(it.code, it.header("Location"))
 		}
+
+		val code = loginResult.first
+		if(code != HttpURLConnection.HTTP_MOVED_PERM && code != HttpURLConnection.HTTP_MOVED_TEMP && code != HttpURLConnection.HTTP_SEE_OTHER && code != 307) {
+			return false
+		}
+
+		val location = loginResult.second
+		if(!location.isNullOrEmpty()) {
+			val loginBaseUrl = "${scheme}://${host}/${QustApi.EA_LOGIN}".toHttpUrl()
+			val resolved = loginBaseUrl.resolve(location)
+			if(resolved != null) {
+				// 教务登录 302 可能降级为 http://，强制升级回当前协议（https://）再跟随
+				val targetUrl = if(resolved.scheme == "http" && resolved.host.equals(host, ignoreCase = true) && scheme == "https") {
+					resolved.newBuilder().scheme("https").build()
+				} else {
+					resolved
+				}
+				client.newCall(Request.Builder().url(targetUrl).build()).execute().use { }
+			}
+		}
+
+		return absCheckLogin()
 	}
 
 	/**
@@ -123,7 +148,7 @@ open class EASAccount protected constructor(): Account(
 	private fun encrypt(str: String, publicKey: String?): String? {
 		return try {
 			// base64编码的公钥
-			val decoded = Base64.decode(publicKey, Base64.DEFAULT)
+			val decoded = publicKey?.decodeBase64()?.toByteArray() ?: return null
 			val sb = StringBuilder()
 			for(b in decoded) {
 				val hex = Integer.toHexString(b.toInt() and 0xFF)
@@ -135,7 +160,7 @@ open class EASAccount protected constructor(): Account(
 			val pubKey = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(a, b)) as RSAPublicKey
 			val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
 			cipher.init(Cipher.ENCRYPT_MODE, pubKey)
-			Base64.encodeToString(cipher.doFinal(str.toByteArray()), Base64.DEFAULT)
+			ByteString.of(*cipher.doFinal(str.toByteArray(Charsets.UTF_8))).base64()
 		} catch(e: Exception) {
 			null
 		}

@@ -6,6 +6,7 @@ import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -51,36 +52,70 @@ enum class ResultCode(code: Int) {
  * @param scheme 协议类型 http / https
  */
 class AccountCookieJar(val scheme: String = "http", val host: String, val cookieName: String) : CookieJar {
-	var cookiesList = emptyList<Cookie>()
+	private val cookieMap = LinkedHashMap<String, Cookie>()
+
+	val cookiesList: List<Cookie>
+		get() = synchronized(cookieMap) { cookieMap.values.toList() }
 
 	init {
 		loadCookie(scheme, host)
 	}
 
-	fun loadCookie(scheme: String, host: String){
-		val tmp = ArrayList<Cookie>()
+	private fun cookieKey(cookie: Cookie): String {
+		return "${cookie.domain.lowercase()}|${cookie.path}|${cookie.name}"
+	}
+
+	fun loadCookie(scheme: String, host: String) {
 		val url: HttpUrl = HttpUrl.Builder().host(host).scheme(scheme).build()
-		for(cookieString in Setting.getStringSet(cookieName, HashSet())) {
-			val cookie = Cookie.parse(url, cookieString)
-			if(cookie != null) tmp.add(cookie)
+		val now = System.currentTimeMillis()
+		synchronized(cookieMap) {
+			cookieMap.clear()
+			for(cookieString in Setting.getStringSet(cookieName, HashSet())) {
+				val cookie = Cookie.parse(url, cookieString)
+				if(cookie != null && cookie.expiresAt > now && cookie.value.isNotEmpty()) {
+					cookieMap[cookieKey(cookie)] = cookie
+				}
+			}
 		}
-		cookiesList = tmp
 	}
 
 	/**
 	 * 清空所有Cookie
 	 */
 	fun clearCookies() {
-		cookiesList = emptyList()
+		synchronized(cookieMap) {
+			cookieMap.clear()
+		}
+		Setting.edit { it.remove(cookieName) }
 	}
 
 	override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-		cookiesList += cookies
-		Setting.edit { it.putStringSet(cookieName, cookies.map { cookie: Cookie -> cookie.toString() }.toHashSet()) }
+		val now = System.currentTimeMillis()
+		val persisted: HashSet<String>
+		synchronized(cookieMap) {
+			for(cookie in cookies) {
+				val key = cookieKey(cookie)
+				if(cookie.expiresAt <= now || cookie.value.isEmpty()) {
+					cookieMap.remove(key)
+				} else {
+					cookieMap[key] = cookie
+				}
+			}
+			persisted = cookieMap.values.map { it.toString() }.toHashSet()
+		}
+		Setting.edit { it.putStringSet(cookieName, persisted) }
 	}
 
 	override fun loadForRequest(url: HttpUrl): List<Cookie> {
-		return cookiesList
+		val now = System.currentTimeMillis()
+		synchronized(cookieMap) {
+			val iterator = cookieMap.entries.iterator()
+			while(iterator.hasNext()) {
+				val cookie = iterator.next().value
+				if(cookie.expiresAt <= now) iterator.remove()
+			}
+			return cookieMap.values.filter { it.matches(url) }
+		}
 	}
 }
 
@@ -183,15 +218,32 @@ abstract class Account(host: String, var accountName: String, var passwordName: 
 
 	protected val cookieJar: AccountCookieJar = AccountCookieJar(scheme, host, cookieName)
 
+	companion object {
+		const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+	}
+
+	private val userAgentInterceptor = Interceptor { chain ->
+		val original = chain.request()
+		if(original.header("User-Agent") != null) {
+			chain.proceed(original)
+		} else {
+			chain.proceed(original.newBuilder().header("User-Agent", DEFAULT_USER_AGENT).build())
+		}
+	}
+
 	/**
 	 * HTTP请求对象
 	 */
-	private val client: OkHttpClient = OkHttpClient.Builder().cookieJar(cookieJar).build()
+	protected val client: OkHttpClient = OkHttpClient.Builder()
+		.addInterceptor(userAgentInterceptor)
+		.cookieJar(cookieJar)
+		.build()
 
 	/**
 	 * HTTP请求对象，不跟随重定向
 	 */
-	private val clientNoRedirect: OkHttpClient = OkHttpClient.Builder()
+	protected val clientNoRedirect: OkHttpClient = OkHttpClient.Builder()
+		.addInterceptor(userAgentInterceptor)
 		.cookieJar(cookieJar)
 		.followRedirects(false)
 		.build()
@@ -228,7 +280,8 @@ abstract class Account(host: String, var accountName: String, var passwordName: 
 		val result = client.newCall(request).execute()
 		val code = result.code
 		if(code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP){
-			if(result.header("Location")?.contains("login")!!){
+			if(result.header("Location")?.contains("login", ignoreCase = true) == true){
+				result.close()
 				isLogin = login()
 				if(!isLogin) throw NeedLoginException()
 				return client.newCall(request).execute()

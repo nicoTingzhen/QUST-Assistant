@@ -32,7 +32,8 @@ open class VpnAccount(
 		ipass.getNoRedirect("").use {
 			val code: Int = it.code
 			if(code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP){
-				if(!it.header("Location")?.contains("login")!!){
+				val loc = it.header("Location").orEmpty()
+				if(!loc.contains("login", ignoreCase = true)){
 					if(needLogin) {
 						return afterLogin()
 					}else{

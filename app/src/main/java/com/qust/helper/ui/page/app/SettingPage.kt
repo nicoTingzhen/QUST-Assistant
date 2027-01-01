@@ -154,7 +154,7 @@ object SettingPage {
 	@Composable
 	fun EasSetting(viewModel: SettingViewModel) {
 		SettingGroupUI("教务") {
-			ListItemUI("教务节点", viewModel.eaHost, QustApi.EA_HOSTS){ _, it -> viewModel.setEaHostValue(it) }
+			ListItemUI("教务节点", viewModel.eaHost.coerceIn(0, QustApi.EA_HOSTS.lastIndex), QustApi.EA_HOST_LABELS){ _, it -> viewModel.setEaHostValue(it) }
 
 			InputItemUI("设置入学年份", viewModel.entranceTime, KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)){
 				year -> year.toIntOrNull()?.let{ viewModel.setEntranceTimeValue(it) }
