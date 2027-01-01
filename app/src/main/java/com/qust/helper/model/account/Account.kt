@@ -368,6 +368,26 @@ abstract class Account(host: String, var accountName: String, var passwordName: 
 		return cookieJar.cookiesList
 	}
 
+	fun importCookiesFromWebView(urlStr: String, rawCookieHeader: String?) {
+		if(rawCookieHeader.isNullOrBlank()) return
+		val httpUrl = try {
+			urlStr.toHttpUrl()
+		} catch(_: Exception) {
+			return
+		}
+		val cookiePath = if(httpUrl.encodedPath.startsWith("/jwglxt")) "/jwglxt" else "/"
+		val parsed = rawCookieHeader.split(";")
+			.map { it.trim() }
+			.filter { it.contains("=") }
+			.mapNotNull { pair ->
+				Cookie.parse(httpUrl, "$pair; Path=$cookiePath")
+			}
+		if(parsed.isNotEmpty()) {
+			cookieJar.saveFromResponse(httpUrl, parsed)
+			isLogin = true
+		}
+	}
+
 	override fun logout() {
 		cookieJar.clearCookies()
 		Setting.edit { it.remove(accountName).remove(passwordName) }

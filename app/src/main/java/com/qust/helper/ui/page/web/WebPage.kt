@@ -104,10 +104,14 @@ object WebPage {
 		var canGoForward by remember { mutableStateOf(false) }
 
 		val webViewClient = remember {
-			SimpleWebViewClient { back, forward ->
-				canGoBack = back
-				canGoForward = forward
-			}
+			SimpleWebViewClient(
+				onNavigationStateChanged = { back, forward ->
+					canGoBack = back
+					canGoForward = forward
+				},
+				fallbackEasUrlProvider = { viewModel.fallbackEasUrl },
+				onEasMenuLoaded = { url -> viewModel.onWebViewMenuLoaded(url) }
+			)
 		}
 
 		LaunchedEffect(Unit) {
@@ -202,7 +206,9 @@ object WebPage {
 	}
 
 	class SimpleWebViewClient(
-		private val onNavigationStateChanged: (canGoBack: Boolean, canGoForward: Boolean) -> Unit
+		private val onNavigationStateChanged: (canGoBack: Boolean, canGoForward: Boolean) -> Unit,
+		private val fallbackEasUrlProvider: () -> String? = { null },
+		private val onEasMenuLoaded: ((url: String) -> Unit)? = null
 	) : WebViewClient() {
 		override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
 			if(view == null || request == null) return false
@@ -215,6 +221,14 @@ object WebPage {
 				}
 				return true
 			}
+			// 拦截教务跳转至旧版蓝色统一认证页 ydxg.qust.edu.cn/cas/login，改道回教务登录/VPN SSO
+			if(requestUrl.contains("ydxg.qust.edu.cn/cas/login", ignoreCase = true) && requestUrl.contains("jwglxt", ignoreCase = true)) {
+				val fallback = fallbackEasUrlProvider()
+				if(!fallback.isNullOrEmpty()) {
+					view.loadUrl(fallback)
+					return true
+				}
+			}
 			// 放行 http/https 导航给 WebView 自身处理，避免劫持 POST 登录表单为 GET
 			return false
 		}
@@ -222,6 +236,9 @@ object WebPage {
 		override fun onPageFinished(view: WebView?, url: String?) {
 			super.onPageFinished(view, url)
 			view?.let { onNavigationStateChanged(it.canGoBack(), it.canGoForward()) }
+			if(url != null && url.contains("index_initMenu.html", ignoreCase = true)) {
+				onEasMenuLoaded?.invoke(url)
+			}
 		}
 
 		override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -239,12 +256,14 @@ object WebPage {
 		accountProvider = { EASAccount.getInstance() },
 		urlProvider = { acc ->
 			if(acc is VpnEASAccount) {
-				"https://${QustApi.VPN_HOST}/${VpnEncodeUtils.encryptUrl(acc.scheme, acc.host, QustApi.EA_MAIN_MENU)}"
+				"https://${QustApi.VPN_HOST}/${VpnEncodeUtils.encryptUrl(acc.scheme, acc.host, "sso/driotlogin")}"
 			} else {
-				"${acc.scheme}://${acc.host}/${QustApi.EA_MAIN_MENU}"
+				"${acc.scheme}://${acc.host}/${QustApi.EA_LOGIN}"
 			}
 		}
-	)
+	) {
+		override val isEasWeb: Boolean = true
+	}
 
 	class IpassWebViewModel(application: Application) : WebPageViewModel(
 		application = application,
@@ -258,6 +277,11 @@ object WebPage {
 		private val urlProvider: (Account) -> String
 	) : BaseEasViewModel(application) {
 
+		protected open val isEasWeb: Boolean = false
+
+		val fallbackEasUrl: String?
+			get() = if(isEasWeb && startUrl.isNotEmpty()) startUrl else null
+
 		var startUrl by mutableStateOf("")
 		var isLogin by mutableStateOf(false)
 		var hasCheck by mutableStateOf(false)
@@ -270,6 +294,13 @@ object WebPage {
 			}
 		}
 
+		fun onWebViewMenuLoaded(url: String) {
+			if(isEasWeb && accountProvider() !is VpnEASAccount) {
+				val rawCookies = CookieManager.getInstance().getCookie(url)
+				EASAccount.Instance.INSTANCE.importCookiesFromWebView(url, rawCookies)
+			}
+		}
+
 		fun checkAccountLogin() {
 			hasCheck = true
 			isLogin = false
@@ -279,9 +310,10 @@ object WebPage {
 				try {
 					val account = accountProvider()
 					val targetUrl = urlProvider(account)
-					withContext(Dispatchers.IO) {
+					val ok = withContext(Dispatchers.IO) {
 						account.checkLogin()
 					}
+					if(!ok) throw NeedLoginException()
 
 					// CookieManager 回调必须在主线程上串行等待完成，避免异步 removeAllCookies 覆盖新注入的 Cookie
 					val cookieManager = CookieManager.getInstance()

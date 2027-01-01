@@ -34,20 +34,27 @@ open class VpnAccount(
 			if(code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP){
 				val loc = it.header("Location").orEmpty()
 				if(!loc.contains("login", ignoreCase = true)){
-					if(needLogin) {
-						return afterLogin()
+					return if(needLogin) {
+						completeAfterLogin()
 					}else{
-						return true
+						true
 					}
 				} else{
 					return login()
 				}
 			}else if(needLogin){
-				return afterLogin()
+				return completeAfterLogin()
 			} else {
 				return true
 			}
 		}
+	}
+
+	private suspend fun completeAfterLogin(): Boolean {
+		val ok = afterLogin()
+		needLogin = !ok
+		if(!ok) throw NeedLoginException()
+		return true
 	}
 
 	open suspend fun afterLogin(): Boolean{

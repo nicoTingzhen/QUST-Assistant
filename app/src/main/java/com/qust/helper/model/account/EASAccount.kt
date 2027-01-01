@@ -74,8 +74,10 @@ open class EASAccount protected constructor(): Account(
 	}
 
 	override suspend fun absCheckLogin(): Boolean {
-		getNoRedirect("jwglxt/xtgl/index_initMenu.html").use {
-			return it.code == HttpURLConnection.HTTP_OK
+		getNoRedirect(QustApi.EA_MAIN_MENU).use { resp ->
+			if(resp.code != HttpURLConnection.HTTP_OK) return false
+			val body = resp.body?.string().orEmpty()
+			return !body.contains("ydxg.qust.edu.cn/cas/login") && !body.contains("login_slogin.html")
 		}
 	}
 
@@ -108,37 +110,39 @@ open class EASAccount protected constructor(): Account(
 
 		val rsaPassword = encrypt(password, publicKey) ?: throw IOException("RSA加密出错")
 
-		val loginResult: Pair<Int, String?> = postNoRedirect(
+		val (code, body) = postNoRedirect(
 			QustApi.EA_LOGIN, FormBody.Builder()
 				.add("csrftoken", csrfToken)
 				.add("language", "zh_CN")
 				.add("yhm", account)
 				.add("mm", rsaPassword)
 				.build()
-		).use {
-			Pair(it.code, it.header("Location"))
+		).use { resp ->
+			val respBody = if(
+				resp.code != HttpURLConnection.HTTP_MOVED_PERM &&
+				resp.code != HttpURLConnection.HTTP_MOVED_TEMP &&
+				resp.code != HttpURLConnection.HTTP_SEE_OTHER &&
+				resp.code != 307
+			) {
+				resp.body?.string().orEmpty()
+			} else {
+				""
+			}
+			Pair(resp.code, respBody)
 		}
 
-		val code = loginResult.first
 		if(code != HttpURLConnection.HTTP_MOVED_PERM && code != HttpURLConnection.HTTP_MOVED_TEMP && code != HttpURLConnection.HTTP_SEE_OTHER && code != 307) {
+			val tipMatcher = Pattern.compile("<p[^>]*id=[\"']tips[\"'][^>]*>([\\s\\S]*?)</p>", Pattern.CASE_INSENSITIVE).matcher(body)
+			if(tipMatcher.find()) {
+				val tip = tipMatcher.group(1).orEmpty().replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+				if(tip.contains("验证码") || tip.contains("锁定")) {
+					throw IOException(tip)
+				}
+			}
 			return false
 		}
 
-		val location = loginResult.second
-		if(!location.isNullOrEmpty()) {
-			val loginBaseUrl = "${scheme}://${host}/${QustApi.EA_LOGIN}".toHttpUrl()
-			val resolved = loginBaseUrl.resolve(location)
-			if(resolved != null) {
-				// 教务登录 302 可能降级为 http://，强制升级回当前协议（https://）再跟随
-				val targetUrl = if(resolved.scheme == "http" && resolved.host.equals(host, ignoreCase = true) && scheme == "https") {
-					resolved.newBuilder().scheme("https").build()
-				} else {
-					resolved
-				}
-				client.newCall(Request.Builder().url(targetUrl).build()).execute().use { }
-			}
-		}
-
+		// 不跟随登录后的 http://.../login_slogin.html 重定向，避免服务端返回 200 并重置 JSESSIONID
 		return absCheckLogin()
 	}
 
