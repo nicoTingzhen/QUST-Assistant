@@ -23,6 +23,8 @@ abstract class BaseActivity: ComponentActivity() {
 		super.onCreate(savedInstanceState)
 		enableEdgeToEdge(navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT))
 
+		toast = Toast(this)
+
 		setContent {
 			Theme.AppTheme {
 				Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -30,8 +32,6 @@ abstract class BaseActivity: ComponentActivity() {
 				}
 			}
 		}
-
-		toast = Toast(this)
 	}
 
 	@Composable

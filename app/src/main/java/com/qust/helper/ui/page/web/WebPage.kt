@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -23,43 +22,33 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.sharp.ArrowBack
 import androidx.compose.material.icons.automirrored.sharp.ArrowForward
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavController
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navOptions
 import com.qust.helper.R
 import com.qust.helper.data.Keys
 import com.qust.helper.data.Page
@@ -75,7 +64,9 @@ import com.qust.helper.utils.VpnEncodeUtils
 import com.qust.helper.viewmodel.eas.BaseEasViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 
 object WebPage {
 
@@ -83,109 +74,140 @@ object WebPage {
 		val viewModel by activity.viewModels<EasWebViewModel>()
 		AppWidgets.CheckEasLogin(viewModel = viewModel, navController = navController)
 
-		Box(modifier = Modifier.padding(padding)){
+		Box(modifier = Modifier.padding(padding)) {
 			WebScreen(viewModel = viewModel, mainController = navController, toast = activity.toast)
 		}
 	}
 
 	val IpassWebPage = Page(Keys.Page.IpassWebPage, "智慧青科大", iconRes = R.drawable.ic_school, enableDrawer = false) { activity, padding, navController, _ ->
 		val viewModel by activity.viewModels<IpassWebViewModel>()
-		LaunchedEffect(viewModel.needLogin){
+		LaunchedEffect(viewModel.needLogin) {
 			if(viewModel.needLogin) {
 				navController.navigate(Keys.Page.VpnLoginPage)
 				viewModel.needLogin = false
 			}
 		}
-		Box(modifier = Modifier.padding(padding)){
+		Box(modifier = Modifier.padding(padding)) {
 			WebScreen(viewModel = viewModel, mainController = navController, toast = activity.toast)
 		}
 	}
 
-	const val WEB_VIEW_ROUTE = "web_view_route"
-
 	@Composable
-	fun WebScreen(viewModel: WebPageViewModel, mainController: NavController, toast: Toast, onBack: () -> Unit = { mainController.popBackStack() }) {
-		val navController = rememberNavController()
+	fun WebScreen(
+		viewModel: WebPageViewModel,
+		mainController: NavController,
+		toast: Toast,
+		onBack: () -> Unit = { mainController.popBackStack() }
+	) {
+		var webViewRef by remember { mutableStateOf<WebView?>(null) }
+		var canGoBack by remember { mutableStateOf(false) }
+		var canGoForward by remember { mutableStateOf(false) }
 
-		LaunchedEffect(viewModel.hasCheck){
-			if(!viewModel.hasCheck) viewModel.checkAccountLogin()
+		val webViewClient = remember {
+			SimpleWebViewClient { back, forward ->
+				canGoBack = back
+				canGoForward = forward
+			}
 		}
 
-		var isNewPage by remember { mutableStateOf(true) }
-		val webViews = remember { ArrayDeque<WebView>() }
+		LaunchedEffect(Unit) {
+			viewModel.checkAccountLogin()
+		}
 
-		BottomSheet(
-			back = {
-				if(webViews.size > 0){
-					val webView = webViews.removeLast()
-					if(webView.parent != null) (webView.parent as ViewGroup).removeView(webView)
-					webView.removeAllViews()
-					webView.destroy()
-
-					if(navController.previousBackStackEntry != null){
-						isNewPage = false
-						navController.navigateUp()
-					}else{
-						onBack()
-					}
-				}else{
-					onBack()
-				}
-			}, forward = { }, reload = {
-				if(!viewModel.isLogin){
-					viewModel.checkAccountLogin()
-				}else{
-					if(webViews.size > 0) webViews.last().reload()
-				}
+		val handleBack: () -> Unit = {
+			val wv = webViewRef
+			if(wv != null && wv.canGoBack()) {
+				wv.goBack()
+			} else {
+				onBack()
 			}
-		) { padding ->
+		}
 
+		BackHandler(enabled = true) {
+			handleBack()
+		}
+
+		Column(modifier = Modifier.fillMaxSize()) {
 			LinearProgressIndicator(
 				progress = { viewModel.progress },
-				modifier = Modifier.fillMaxWidth().height(if (viewModel.progress == 100F) 0.dp else 5.dp),
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(if(viewModel.progress <= 0f || viewModel.progress >= 1f) 0.dp else 4.dp),
 				color = MaterialTheme.colorScheme.primary,
 			)
 
-			if(viewModel.isLogin){
-				AppWidgets.NavigationHost(navController = navController, modifier = Modifier.padding(padding), startDestination = "${WEB_VIEW_ROUTE}/${Uri.encode(viewModel.startUrl)}") {
-					composable("${WEB_VIEW_ROUTE}/{url}") { backStackEntry ->
-						val url by remember { mutableStateOf(backStackEntry.arguments?.getString("url") ?: viewModel.startUrl) }
-						val myWebViewClient by remember { mutableStateOf(MyWebViewClient(url){
-							isNewPage = true
-							navController.navigate("$WEB_VIEW_ROUTE/${it}", navOptions { launchSingleTop = false })
-						}) }
-
-						AndroidView(
-							factory = { context ->
-								val webView: WebView
-								if(isNewPage || webViews.size == 0){
-									webView = viewModel.createWebView(context, myWebViewClient)
-									if(URLUtil.isValidUrl(url) && !URLUtil.isValidUrl(webView.url)) {
-										webView.loadUrl(url)
-									}
-									webViews.addLast(webView)
-								}else{
-									webView = webViews.last()
-								}
-								webView
+			Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+				if(viewModel.isLogin && viewModel.startUrl.isNotEmpty()) {
+					DisposableEffect(viewModel.startUrl) {
+						onDispose {
+							webViewRef?.let { wv ->
+								(wv.parent as? ViewGroup)?.removeView(wv)
+								wv.stopLoading()
+								wv.destroy()
 							}
-						)
+							webViewRef = null
+							canGoBack = false
+							canGoForward = false
+						}
 					}
+
+					AndroidView(
+						modifier = Modifier.fillMaxSize(),
+						factory = { context ->
+							viewModel.createWebView(context, webViewClient).also { webView ->
+								webViewRef = webView
+								webView.loadUrl(viewModel.startUrl)
+							}
+						}
+					)
 				}
 			}
 
-			AppWidgets.DialogBar(dialogText = viewModel.dialogText)
-			toast.ToastContent(toastContent = viewModel.toastContent)
+			Row(
+				modifier = Modifier
+					.fillMaxWidth()
+					.height(50.dp)
+					.background(MaterialTheme.colorScheme.surface)
+			) {
+				IconButton(onClick = handleBack, modifier = Modifier.weight(1f).fillMaxHeight()) {
+					Icon(
+						imageVector = Icons.AutoMirrored.Sharp.ArrowBack,
+						contentDescription = if(canGoBack) "后退" else "返回"
+					)
+				}
+				IconButton(
+					onClick = { webViewRef?.goForward() },
+					modifier = Modifier.weight(1f).fillMaxHeight(),
+					enabled = canGoForward
+				) {
+					Icon(imageVector = Icons.AutoMirrored.Sharp.ArrowForward, contentDescription = "前进")
+				}
+				IconButton(
+					onClick = {
+						if(!viewModel.isLogin) {
+							viewModel.checkAccountLogin()
+						} else {
+							webViewRef?.reload()
+						}
+					},
+					modifier = Modifier.weight(1f).fillMaxHeight()
+				) {
+					Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "刷新")
+				}
+			}
 		}
+
+		AppWidgets.DialogBar(dialogText = viewModel.dialogText)
+		toast.ToastContent(toastContent = viewModel.toastContent)
 	}
 
-	class MyWebViewClient(val url: String, val onNewPage: (String) -> Unit): WebViewClient() {
+	class SimpleWebViewClient(
+		private val onNavigationStateChanged: (canGoBack: Boolean, canGoForward: Boolean) -> Unit
+	) : WebViewClient() {
 		override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
 			if(view == null || request == null) return false
-
 			val requestUrl = request.url.toString()
-
-			if(!URLUtil.isValidUrl(requestUrl)) {
+			if(!URLUtil.isNetworkUrl(requestUrl)) {
 				try {
 					view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url))
 				} catch(e: Exception) {
@@ -193,46 +215,50 @@ object WebPage {
 				}
 				return true
 			}
-
-			return if(
-				(Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !request.isRedirect) &&
-				URLUtil.isNetworkUrl(requestUrl) &&
-				requestUrl != url
-			) {
-				onNewPage(Uri.encode(requestUrl))
-				true
-			}else{
-				false
-			}
+			// 放行 http/https 导航给 WebView 自身处理，避免劫持 POST 登录表单为 GET
+			return false
 		}
 
-		override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) { handler?.proceed() }
+		override fun onPageFinished(view: WebView?, url: String?) {
+			super.onPageFinished(view, url)
+			view?.let { onNavigationStateChanged(it.canGoBack(), it.canGoForward()) }
+		}
+
+		override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+			super.doUpdateVisitedHistory(view, url, isReload)
+			view?.let { onNavigationStateChanged(it.canGoBack(), it.canGoForward()) }
+		}
+
+		override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
+			handler?.proceed()
+		}
 	}
 
-	class EasWebViewModel : WebPageViewModel{
-		constructor(application: Application) : this(application, EASAccount.getInstance())
-		private constructor(application: Application, account: Account) : super(
-			application,
-			account,
-			if(account is VpnEASAccount) {
-				"https://${QustApi.VPN_HOST}/${VpnEncodeUtils.encryptUrl(account.scheme, account.host, QustApi.EA_MAIN_MENU)}"
+	class EasWebViewModel(application: Application) : WebPageViewModel(
+		application = application,
+		accountProvider = { EASAccount.getInstance() },
+		urlProvider = { acc ->
+			if(acc is VpnEASAccount) {
+				"https://${QustApi.VPN_HOST}/${VpnEncodeUtils.encryptUrl(acc.scheme, acc.host, QustApi.EA_MAIN_MENU)}"
 			} else {
-				"${account.scheme}://${account.host}/${QustApi.EA_MAIN_MENU}"
+				"${acc.scheme}://${acc.host}/${QustApi.EA_MAIN_MENU}"
 			}
-		)
-	}
+		}
+	)
 
-	class IpassWebViewModel : WebPageViewModel{
-		constructor(application: Application) : this(application, IPassAccount.getInstance())
-		private constructor(application: Application, account: Account) : super(
-			application,
-			account,
-			"${account.scheme}://${account.host}/${VpnEncodeUtils.encryptUrl("https", QustApi.PORTAL_HOST, "/")}"
-		)
-	}
+	class IpassWebViewModel(application: Application) : WebPageViewModel(
+		application = application,
+		accountProvider = { IPassAccount.getInstance() },
+		urlProvider = { acc -> "${acc.scheme}://${acc.host}/" }
+	)
 
-	open class WebPageViewModel(application: Application, val account: Account, var startUrl: String): BaseEasViewModel(application){
+	open class WebPageViewModel(
+		application: Application,
+		private val accountProvider: () -> Account,
+		private val urlProvider: (Account) -> String
+	) : BaseEasViewModel(application) {
 
+		var startUrl by mutableStateOf("")
 		var isLogin by mutableStateOf(false)
 		var hasCheck by mutableStateOf(false)
 		var progress: Float by mutableFloatStateOf(0f)
@@ -244,39 +270,76 @@ object WebPage {
 			}
 		}
 
-		fun checkAccountLogin(){
+		fun checkAccountLogin() {
 			hasCheck = true
+			isLogin = false
+			progress = 0f
 			viewModelScope.launch {
 				showDialog("正在登录")
-				withContext(Dispatchers.IO){
-					try {
+				try {
+					val account = accountProvider()
+					val targetUrl = urlProvider(account)
+					withContext(Dispatchers.IO) {
 						account.checkLogin()
-						val cookieManager = CookieManager.getInstance()
-						cookieManager.removeAllCookies(null)
-						cookieManager.setAcceptCookie(true)
-						val cookieOrigin = if(account is VpnEASAccount) {
-							"https://${QustApi.VPN_HOST}"
-						} else {
-							"${account.scheme}://${account.host}"
-						}
-						for(cookieString in account.getCookie()) {
-							cookieManager.setCookie(cookieOrigin, cookieString.toString())
-						}
-						cookieManager.flush()
-						isLogin = true
-					}catch(e: NeedLoginException){
-						toastWarning("请先登录")
-						needLogin = true
-					}catch(_: Exception){
-						toastError("网络错误")
-					}finally {
-						clearDialog()
 					}
+
+					// CookieManager 回调必须在主线程上串行等待完成，避免异步 removeAllCookies 覆盖新注入的 Cookie
+					val cookieManager = CookieManager.getInstance()
+					cookieManager.setAcceptCookie(true)
+					clearCookiesAsync(cookieManager)
+
+					val cookieOrigin = if(account is VpnEASAccount) {
+						"https://${QustApi.VPN_HOST}"
+					} else {
+						"${account.scheme}://${account.host}"
+					}
+					for(cookie in account.getCookie()) {
+						val origins = linkedSetOf(cookieOrigin)
+						if(account !is VpnEASAccount && cookie.domain.isNotEmpty()) {
+							origins.add("https://${cookie.domain}")
+							if(!cookie.secure) origins.add("http://${cookie.domain}")
+						}
+						val cookieStr = cookie.toString()
+						for(origin in origins) {
+							setCookieAsync(cookieManager, origin, cookieStr)
+						}
+					}
+					cookieManager.flush()
+
+					startUrl = targetUrl
+					isLogin = true
+				} catch(e: NeedLoginException) {
+					hasCheck = false
+					isLogin = false
+					toastWarning("请先登录")
+					needLogin = true
+				} catch(e: Exception) {
+					hasCheck = false
+					isLogin = false
+					toastError("网络错误: ${e.message ?: ""}")
+				} finally {
+					clearDialog()
 				}
 			}
 		}
 
-		fun createWebView(context: Context, webViewClient: WebViewClient): WebView{
+		private suspend fun clearCookiesAsync(cookieManager: CookieManager) {
+			suspendCancellableCoroutine<Unit> { cont ->
+				cookieManager.removeAllCookies {
+					if(cont.isActive) cont.resume(Unit)
+				}
+			}
+		}
+
+		private suspend fun setCookieAsync(cookieManager: CookieManager, origin: String, value: String) {
+			suspendCancellableCoroutine<Unit> { cont ->
+				cookieManager.setCookie(origin, value) {
+					if(cont.isActive) cont.resume(Unit)
+				}
+			}
+		}
+
+		fun createWebView(context: Context, webViewClient: WebViewClient): WebView {
 			val webView = WebView(context)
 			webView.setBackgroundColor(Color.TRANSPARENT)
 			webView.isVerticalScrollBarEnabled = true
@@ -293,62 +356,19 @@ object WebPage {
 			}
 			CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
-			webView.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+			webView.layoutParams = FrameLayout.LayoutParams(
+				ViewGroup.LayoutParams.MATCH_PARENT,
+				ViewGroup.LayoutParams.MATCH_PARENT
+			)
 			webView.webChromeClient = webChromeClient
 			webView.webViewClient = webViewClient
 			webView.setDownloadListener { downloadUrl, _, _, _, _ ->
-				try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).addCategory(Intent.CATEGORY_BROWSABLE)) } catch(_: Exception) { }
+				try {
+					context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).addCategory(Intent.CATEGORY_BROWSABLE))
+				} catch(_: Exception) { }
 			}
 
 			return webView
-		}
-	}
-
-	@Composable
-	@OptIn(ExperimentalMaterial3Api::class)
-	private fun BottomSheet(back: () -> Unit = { }, forward: () -> Unit = { }, reload: () -> Unit = { }, content: @Composable (PaddingValues) -> Unit) {
-		var sheetValue by rememberSaveable { mutableStateOf(SheetValue.PartiallyExpanded) }
-
-		val bottomSheetState = rememberStandardBottomSheetState(
-			initialValue = sheetValue,
-			confirmValueChange = { sheetValue = it; true },
-			skipHiddenState = false
-		)
-
-		val scope = rememberCoroutineScope()
-
-		BackHandler(true) { back() }
-
-		BottomSheetScaffold(
-			sheetContent = {
-				Column {
-					Row(modifier = Modifier.background(MaterialTheme.colorScheme.surface).height(50.dp)) {
-						IconButton(onClick = { back() }, modifier = Modifier.weight(1f).fillMaxHeight()) {
-							Icon(imageVector = Icons.AutoMirrored.Sharp.ArrowBack, contentDescription = null)
-						}
-						IconButton(onClick = { forward() }, modifier = Modifier.weight(1f).fillMaxHeight(), enabled = false) {
-							Icon(imageVector = Icons.AutoMirrored.Sharp.ArrowForward, contentDescription = null)
-						}
-						IconButton(onClick = { reload(); scope.launch { bottomSheetState.partialExpand() } }, modifier = Modifier.weight(1f).fillMaxHeight()) {
-							Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null)
-						}
-						IconButton(onClick = { scope.launch { if (sheetValue == SheetValue.PartiallyExpanded) { bottomSheetState.expand() } else { bottomSheetState.partialExpand() } } }, modifier = Modifier.weight(1f).fillMaxHeight(), enabled = false) {
-							Icon(imageVector = Icons.Rounded.Menu, contentDescription = null)
-						}
-					}
-					Row(modifier = Modifier.background(MaterialTheme.colorScheme.surface).height(50.dp)) {
-						IconButton(onClick = { }, modifier = Modifier.weight(1f).fillMaxHeight()) {
-							Icon(imageVector = Icons.Rounded.Menu, contentDescription = null)
-						}
-					}
-				}
-			},
-			scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState),
-			sheetPeekHeight = 50.dp,
-			sheetDragHandle = null,
-			sheetSwipeEnabled = false
-		) { padding ->
-			content(padding)
 		}
 	}
 }
