@@ -32,21 +32,29 @@ open class VpnAccount(
 		ipass.getNoRedirect("").use {
 			val code: Int = it.code
 			if(code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP){
-				if(!it.header("Location")?.contains("login")!!){
-					if(needLogin) {
-						return afterLogin()
+				val loc = it.header("Location").orEmpty()
+				if(!loc.contains("login", ignoreCase = true)){
+					return if(needLogin) {
+						completeAfterLogin()
 					}else{
-						return true
+						true
 					}
 				} else{
 					return login()
 				}
 			}else if(needLogin){
-				return afterLogin()
+				return completeAfterLogin()
 			} else {
 				return true
 			}
 		}
+	}
+
+	private suspend fun completeAfterLogin(): Boolean {
+		val ok = afterLogin()
+		needLogin = !ok
+		if(!ok) throw NeedLoginException()
+		return true
 	}
 
 	open suspend fun afterLogin(): Boolean{
@@ -58,10 +66,11 @@ open class VpnAccount(
 		if(!isLogin){
 			needLogin = true
 			throw NeedLoginException()
-		}else{
-			needLogin = false
 		}
-		return afterLogin()
+		val ok = afterLogin()
+		needLogin = !ok
+		if(!ok) throw NeedLoginException()
+		return true
 	}
 
 	override suspend fun login(account: String?, password: String?, saveData: Boolean): Boolean {
@@ -69,10 +78,10 @@ open class VpnAccount(
 		if(!isLogin){
 			needLogin = true
 			throw NeedLoginException()
-		}else{
-			needLogin = false
 		}
-		return afterLogin()
+		val ok = afterLogin()
+		needLogin = !ok
+		return ok
 	}
 
 	@Throws(IOException::class, NeedLoginException::class)

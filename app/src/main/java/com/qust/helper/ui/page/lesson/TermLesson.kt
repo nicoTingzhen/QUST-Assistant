@@ -38,6 +38,7 @@ import androidx.compose.ui.window.Popup
 import com.qust.helper.R
 import com.qust.helper.data.Keys
 import com.qust.helper.data.Page
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.ui.theme.LESSON_BACKGROUND_COLORS
 import com.qust.helper.ui.widget.LessonTableView.LessonView
 import com.qust.helper.ui.widget.Picker
@@ -179,7 +180,7 @@ object TermLesson {
 					Picker.AnimNumberPicker(
 						modifier = Modifier.align(Alignment.CenterEnd),
 						number = uiState.len,
-						onAdd = { if(uiState.len < 10) uiState.len++ },
+						onAdd = { if(uiState.len < LessonSchedule.MAX_PERIODS) uiState.len++ },
 						onSub = { if(uiState.len > 1) uiState.len-- }
 					)
 				}
@@ -192,7 +193,6 @@ object TermLesson {
 					Text(text = "上课周数", modifier = Modifier.weight(1F))
 					TextButton(onClick = { for(i in 0 ..< uiState.totalWeek) uiState. week[i] = true }) {
 						Text(text = "全选")
-						0 .. 10
 					}
 					TextButton(onClick = { for(i in 0 ..< uiState.totalWeek) uiState.week[i] = i % 2 == 0 }) {
 						Text(text = "单周")

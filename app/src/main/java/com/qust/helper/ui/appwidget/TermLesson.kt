@@ -47,6 +47,7 @@ import com.qust.helper.R
 import com.qust.helper.data.Data
 import com.qust.helper.data.lesson.Lesson
 import com.qust.helper.data.lesson.LessonGroup
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.model.LessonTableRepository
 import com.qust.helper.ui.theme.LESSON_BACKGROUND_COLORS
 import com.qust.helper.ui.theme.LESSON_TEXT_COLORS
@@ -70,7 +71,7 @@ class TermLessonReceiver : GlanceAppWidgetReceiver() {
 class TermLesson : GlanceAppWidget() {
 
 	companion object {
-		var lessonTableData: Array<Array<UpdateActionCallback.LessonHolder?>> = Array(7) { arrayOfNulls(10) }
+		var lessonTableData: Array<Array<UpdateActionCallback.LessonHolder?>> = Array(7) { arrayOfNulls(LessonSchedule.MAX_PERIODS) }
 	}
 
 	override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
@@ -92,7 +93,8 @@ class TermLesson : GlanceAppWidget() {
 
 		val size = LocalSize.current
 
-		val cell = (size.height) / 23F
+		val slotCount = lessonTableData.firstOrNull()?.size?.coerceAtLeast(1) ?: LessonSchedule.MAX_PERIODS
+		val cell = (size.height) / (slotCount * 2 + 3).toFloat()
 		val cellWidth = (size.width) / 8
 		val cellHeight = cell * 2
 

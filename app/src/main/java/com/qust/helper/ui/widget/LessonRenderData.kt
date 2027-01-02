@@ -3,6 +3,7 @@ package com.qust.helper.ui.widget
 import android.graphics.Paint
 import com.qust.helper.data.lesson.Lesson
 import com.qust.helper.data.lesson.LessonGroup
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.data.lesson.LessonTable
 import java.util.Arrays
 
@@ -19,7 +20,7 @@ class LessonRenderData(
 	val lessonTable: LessonTable? = null
 ) {
 
-	var lessons: Array<Array<LessonHolder?>> = Array(7) { arrayOfNulls(10) }
+	var lessons: Array<Array<LessonHolder?>> = Array(7) { arrayOfNulls(LessonSchedule.MAX_PERIODS) }
 
 	/**
 	 * 计算绘制课程的信息

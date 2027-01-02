@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.viewModelScope
 import com.qust.helper.App
 import com.qust.helper.R
 import com.qust.helper.data.lesson.LessonTable
@@ -13,9 +12,6 @@ import com.qust.helper.data.lesson.LessonTableQueryResult
 import com.qust.helper.model.LessonTableRepository
 import com.qust.helper.ui.widget.LessonRender
 import com.qust.helper.utils.DateUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class GetLessonTableViewModel(application: Application): BaseEasViewModel(application) {
 
@@ -33,16 +29,14 @@ class GetLessonTableViewModel(application: Application): BaseEasViewModel(applic
 	var lessonRender = LessonRender(startDay = startDay, totalWeek = totalWeek, lessonTable = lessonTable)
 
 	fun queryLesson(){
-		viewModelScope.launch {
-			showDialog("查询中")
-			val pair = getYearAndTerm()
-			val result: LessonTableQueryResult
-
-			withContext(Dispatchers.IO){
-				result = if(pickType.intValue == 0) {
-					LessonTableRepository.queryLessonTable(easAccount = easAccount, pair.first, pair.second)
+		showDialog("查询中")
+		val pair = getYearAndTerm()
+		request(
+			block = {
+				val result: LessonTableQueryResult = if(pickType.intValue == 0) {
+					LessonTableRepository.queryLessonTable(easAccount = this, pair.first, pair.second)
 				} else {
-					LessonTableRepository.queryClassLessonTable(easAccount = easAccount, pair.first, pair.second)
+					LessonTableRepository.queryClassLessonTable(easAccount = this, pair.first, pair.second)
 				}
 				val error = result.error
 				if(error == null) {
@@ -61,9 +55,9 @@ class GetLessonTableViewModel(application: Application): BaseEasViewModel(applic
 				}else{
 					toastError(error)
 				}
-			}
-			clearDialog()
-		}
+			},
+			final = { clearDialog() }
+		)
 	}
 
 	fun saveLessonTable(){

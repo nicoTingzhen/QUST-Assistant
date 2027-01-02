@@ -20,7 +20,8 @@ import kotlinx.coroutines.withContext
 
 abstract class BaseEasViewModel(application: Application) : AndroidViewModel(application), ToastAble by ToastAbleImpl(), DialogAble by DialogAbleImpl() {
 
-	protected val easAccount = EASAccount.getInstance()
+	protected val easAccount: EASAccount
+		get() = EASAccount.getInstance()
 
 	val pickYear = mutableIntStateOf(easAccount.getCurrentGrade())
 
@@ -49,7 +50,9 @@ abstract class BaseEasViewModel(application: Application) : AndroidViewModel(app
 		viewModelScope.launch {
 			withContext(Dispatchers.IO) {
 				try {
-					block(easAccount)
+					val account = easAccount
+					account.checkLogin()
+					block(account)
 				}catch(e: NeedLoginException){
 					toastWarning("请先登录")
 					needLogin = true

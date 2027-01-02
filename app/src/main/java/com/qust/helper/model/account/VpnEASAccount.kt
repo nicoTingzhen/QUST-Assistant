@@ -3,15 +3,19 @@ package com.qust.helper.model.account
 import com.qust.helper.data.Keys
 import com.qust.helper.data.Setting
 import com.qust.helper.data.api.QustApi
+import okhttp3.Cookie
 import okhttp3.RequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.net.HttpURLConnection
 
 class VpnEASAccount: EASAccount(){
 
 	private class VpnEas(host: String, scheme: String) : VpnAccount(host, scheme) {
 		override suspend fun afterLogin(): Boolean {
-			return getNoCheck("sso/driotlogin").code == 200
+			return getNoCheck("sso/driotlogin").use { resp ->
+				resp.code == HttpURLConnection.HTTP_OK && !resp.request.url.encodedPath.contains("login", ignoreCase = true)
+			}
 		}
 	}
 
@@ -42,8 +46,18 @@ class VpnEASAccount: EASAccount(){
 		return vpnAccount.getAccount()
 	}
 
+	override fun getCookie(): List<Cookie> {
+		return vpnAccount.getCookie()
+	}
+
 	override suspend fun checkLogin(): Boolean {
-		return vpnAccount.checkLogin()
+		val alreadyReady = !vpnAccount.needLogin
+		if(!vpnAccount.checkLogin()) return false
+		if(alreadyReady && !absCheckLogin()) {
+			vpnAccount.needLogin = true
+			return vpnAccount.checkLogin()
+		}
+		return true
 	}
 
 	override suspend fun login(): Boolean {

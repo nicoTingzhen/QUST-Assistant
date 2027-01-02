@@ -1,6 +1,5 @@
 package com.qust.helper.model.account
 
-import android.util.Base64
 import androidx.lifecycle.MutableLiveData
 import com.qust.helper.data.Data
 import com.qust.helper.data.Keys
@@ -14,6 +13,10 @@ import com.qust.helper.data.room.Mark
 import com.qust.helper.model.Logger
 import com.qust.helper.utils.CodeUtils
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import okio.ByteString
+import okio.ByteString.Companion.decodeBase64
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -38,6 +41,8 @@ open class EASAccount protected constructor(): Account(
 	companion object {
 		var useVpn = Setting.getBoolean(Keys.EA_USE_VPN, false)
 
+		private val entranceTimeData = MutableLiveData(Setting.getInt(Keys.ENTRANCE_TIME, -1))
+
 		fun getInstance(): EASAccount {
 			return if(useVpn) VpnEASAccount.getInstance() else Instance.INSTANCE
 		}
@@ -46,8 +51,6 @@ open class EASAccount protected constructor(): Account(
 	object Instance {
 		val INSTANCE = EASAccount()
 	}
-
-	private var entranceTimeData = MutableLiveData(Setting.getInt(Keys.ENTRANCE_TIME, -1))
 
 	/**
 	 * 入学年份信息
@@ -71,8 +74,10 @@ open class EASAccount protected constructor(): Account(
 	}
 
 	override suspend fun absCheckLogin(): Boolean {
-		getNoRedirect("jwglxt/xtgl/index_initMenu.html").use {
-			return it.code == HttpURLConnection.HTTP_OK
+		getNoRedirect(QustApi.EA_MAIN_MENU).use { resp ->
+			if(resp.code != HttpURLConnection.HTTP_OK) return false
+			val body = resp.body?.string().orEmpty()
+			return !body.contains("ydxg.qust.edu.cn/cas/login") && !body.contains("login_slogin.html")
 		}
 	}
 
@@ -105,16 +110,40 @@ open class EASAccount protected constructor(): Account(
 
 		val rsaPassword = encrypt(password, publicKey) ?: throw IOException("RSA加密出错")
 
-		postNoRedirect(
+		val (code, body) = postNoRedirect(
 			QustApi.EA_LOGIN, FormBody.Builder()
 				.add("csrftoken", csrfToken)
+				.add("language", "zh_CN")
 				.add("yhm", account)
 				.add("mm", rsaPassword)
 				.build()
-		).use {
-			val code: Int = it.code
-			return code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307
+		).use { resp ->
+			val respBody = if(
+				resp.code != HttpURLConnection.HTTP_MOVED_PERM &&
+				resp.code != HttpURLConnection.HTTP_MOVED_TEMP &&
+				resp.code != HttpURLConnection.HTTP_SEE_OTHER &&
+				resp.code != 307
+			) {
+				resp.body?.string().orEmpty()
+			} else {
+				""
+			}
+			Pair(resp.code, respBody)
 		}
+
+		if(code != HttpURLConnection.HTTP_MOVED_PERM && code != HttpURLConnection.HTTP_MOVED_TEMP && code != HttpURLConnection.HTTP_SEE_OTHER && code != 307) {
+			val tipMatcher = Pattern.compile("<p[^>]*id=[\"']tips[\"'][^>]*>([\\s\\S]*?)</p>", Pattern.CASE_INSENSITIVE).matcher(body)
+			if(tipMatcher.find()) {
+				val tip = tipMatcher.group(1).orEmpty().replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+				if(tip.contains("验证码") || tip.contains("锁定")) {
+					throw IOException(tip)
+				}
+			}
+			return false
+		}
+
+		// 不跟随登录后的 http://.../login_slogin.html 重定向，避免服务端返回 200 并重置 JSESSIONID
+		return absCheckLogin()
 	}
 
 	/**
@@ -123,7 +152,7 @@ open class EASAccount protected constructor(): Account(
 	private fun encrypt(str: String, publicKey: String?): String? {
 		return try {
 			// base64编码的公钥
-			val decoded = Base64.decode(publicKey, Base64.DEFAULT)
+			val decoded = publicKey?.decodeBase64()?.toByteArray() ?: return null
 			val sb = StringBuilder()
 			for(b in decoded) {
 				val hex = Integer.toHexString(b.toInt() and 0xFF)
@@ -135,7 +164,7 @@ open class EASAccount protected constructor(): Account(
 			val pubKey = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(a, b)) as RSAPublicKey
 			val cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding")
 			cipher.init(Cipher.ENCRYPT_MODE, pubKey)
-			Base64.encodeToString(cipher.doFinal(str.toByteArray()), Base64.DEFAULT)
+			ByteString.of(*cipher.doFinal(str.toByteArray(Charsets.UTF_8))).base64()
 		} catch(e: Exception) {
 			null
 		}
@@ -303,7 +332,7 @@ open class EASAccount protected constructor(): Account(
 
 			val entranceTime = this@EASAccount.entranceTime
 			lessonGroups.keys.forEachIndexed { index, key ->
-				postNoCheck(QustApi.ACADEMIC_INFO, FormBody.Builder().add("xfyqjd_id", key).add("xh_id", accountName).build()).use { html = it.body!!.string() }
+				postNoCheck(QustApi.ACADEMIC_INFO, FormBody.Builder().add("xfyqjd_id", key).add("xh_id", getAccount()).build()).use { html = it.body!!.string() }
 				val array = JSONArray(html)
 				if(array.length() > 0){
 					val group = lessonGroups[key]!!

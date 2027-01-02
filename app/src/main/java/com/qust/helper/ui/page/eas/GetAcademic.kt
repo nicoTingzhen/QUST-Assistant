@@ -42,6 +42,7 @@ import com.qust.helper.data.Keys
 import com.qust.helper.data.Page
 import com.qust.helper.data.room.LessonInfo
 import com.qust.helper.data.room.Mark
+import com.qust.helper.model.account.EASAccount
 import com.qust.helper.ui.theme.colorSecondaryText
 import com.qust.helper.ui.widget.AppWidgets
 import com.qust.helper.ui.widget.Texts
@@ -73,7 +74,11 @@ object GetAcademic {
 	fun GetAcademic(padding: PaddingValues, viewModel: GetAcademicViewModel, toast: Toast, navController: NavController){
 		LaunchedEffect(viewModel.needLogin){
 			if(viewModel.needLogin){
-				navController.navigate(Keys.Page.EasLogin)
+				if(EASAccount.useVpn){
+					navController.navigate(Keys.Page.VpnLoginPage)
+				}else{
+					navController.navigate(Keys.Page.EasLogin)
+				}
 				viewModel.needLogin = false
 			}else{
 				viewModel.loadData()

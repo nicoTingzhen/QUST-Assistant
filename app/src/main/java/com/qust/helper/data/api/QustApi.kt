@@ -23,7 +23,17 @@ object QustApi {
 	const val VPN_LOGIN = "https://wvpn.qust.edu.cn/"
 
 	/**
-	 * 智慧青科大 HOST
+	 * 新版树维统一身份认证 CAS HOST
+	 */
+	const val CAS_HOST = "cas.qust.edu.cn"
+
+	/**
+	 * 新版智慧青科大（数智青科）门户 HOST
+	 */
+	const val PORTAL_HOST = "portal.qust.edu.cn"
+
+	/**
+	 * 智慧青科大 HOST（旧版入口，已重定向至 CAS）
 	 */
 	const val IPASS_HOST = "ipass.qust.edu.cn"
 
@@ -54,6 +64,19 @@ object QustApi {
 		"jwglxt4.qust.edu.cn",
 		"jwglxt5.qust.edu.cn",
 		"jwglxt6.qust.edu.cn"
+	)
+
+	/**
+	 * 教务系统节点展示名称（标注校外可直连节点）
+	 */
+	val EA_HOST_LABELS = arrayOf(
+		"jwglxt.qust.edu.cn (服务器7-校外可用)",
+		"jwglxt1.qust.edu.cn (服务器1-校内/VPN)",
+		"jwglxt2.qust.edu.cn (服务器2-校内/VPN)",
+		"jwglxt3.qust.edu.cn (服务器3-校内/VPN)",
+		"jwglxt4.qust.edu.cn (服务器4-校内/VPN)",
+		"jwglxt5.qust.edu.cn (服务器5-校内/VPN)",
+		"jwglxt6.qust.edu.cn (服务器6-校内/VPN)"
 	)
 
 

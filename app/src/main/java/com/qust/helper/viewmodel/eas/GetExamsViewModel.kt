@@ -41,8 +41,8 @@ class GetExamsViewModel(application: Application) : BaseEasViewModel(application
 	}
 
 	fun queryExams() {
+		showDialog("查询中")
 		request({
-			showDialog("查询中")
 			val pair = getYearAndTerm()
 			examData[pickYear.intValue] = easAccount.queryExam(pair.first, pair.second)
 			exams.value = examData[pickYear.intValue]

@@ -121,9 +121,9 @@ class GetAcademicViewModel(application: Application): BaseEasViewModel(applicati
 			showModeGroup[0] = pair.first.map { AcademicGroup(it) }
 			showModeGroup[1] = emptyList()
 			uiState.lessonGroups = showModeGroup[0]
+			toastOK("查询完成")
 		}, {
 			clearDialog()
-			toastOK("查询完成")
 		})
 	}
 

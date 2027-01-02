@@ -18,8 +18,8 @@ android {
 		applicationId = "com.qust.helper"
 		minSdk = 21
 		targetSdk = 34
-		versionCode = 15
-		versionName = "v3.6.0127"
+		versionCode = 19
+		versionName = "v3.7.3-dev"
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -52,6 +52,15 @@ android {
 //		}
 	}
 
+	signingConfigs {
+		getByName("debug") {
+			storeFile = file("debug.keystore")
+			storePassword = "android"
+			keyAlias = "androiddebugkey"
+			keyPassword = "android"
+		}
+	}
+
 	buildTypes {
 		release {
 			isMinifyEnabled = true
@@ -60,6 +69,7 @@ android {
 			buildConfigField("String", "UMENG_APP_CHANNEL", "\"Release\"")
 		}
 		debug {
+			signingConfig = signingConfigs.getByName("debug")
 			buildConfigField("String", "UMENG_APP_CHANNEL", "\"Test\"")
 		}
 	}

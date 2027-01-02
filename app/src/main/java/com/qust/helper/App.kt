@@ -34,9 +34,10 @@ class App: Application() {
 
 private class ExceptionHandler(val app: App, val handler: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
 	override fun uncaughtException(thread: Thread, throwable: Throwable) {
-		app.toast("应用发生错误，错误类型：" + throwable.javaClass)
-//		LogUtil.Log("-------应用异常退出-------", throwable)
-//		LogUtil.debugLog("-------应用异常退出-------\n")
+		try {
+			Logger.Log("UncaughtException(${thread.name})", throwable)
+		} catch(_: Throwable) { }
+		app.toast("应用发生错误：${throwable.javaClass.simpleName}: ${throwable.message ?: ""}")
 		handler?.uncaughtException(thread, throwable)
 	}
 }

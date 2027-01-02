@@ -77,7 +77,7 @@ object DailyLesson {
 			Texts.SingleLineText(text = "晚上课程")
 
 			noLesson = true
-			for(i in 8 .. 9) {
+			for(i in 8 until lessonGroups.size) {
 				val lesson = lessonGroups[i]?.getCurrentLesson(currentWeek)
 				if(lesson != null) {
 					noLesson = false
@@ -94,11 +94,12 @@ object DailyLesson {
 			Modifier.padding(8.dp).height(intrinsicSize = IntrinsicSize.Min),
 			verticalAlignment = Alignment.CenterVertically
 		) {
+			val timeTable = if(LessonTableRepository.currentTimeTable == 0) LessonTableView.LESSON_TIME1 else LessonTableView.LESSON_TIME2
+			val startIdx = count.coerceIn(0, timeTable[0].lastIndex)
+			val endIdx = (count + lesson.len - 1).coerceIn(startIdx, timeTable[1].lastIndex)
 
 			Text(
-				text = if(LessonTableRepository.currentTimeTable == 0)
-					"${LessonTableView.LESSON_TIME1[0][count]}\n${LessonTableView.LESSON_TIME1[1][count + lesson.len - 1]}"
-					else "${LessonTableView.LESSON_TIME2[0][count]}\n${LessonTableView.LESSON_TIME2[1][count + lesson.len - 1]}",
+				text = "${timeTable[0][startIdx]}\n${timeTable[1][endIdx]}",
 				color = colorSecondaryText,
 				modifier = Modifier.padding(8.dp)
 			)
@@ -121,11 +122,12 @@ object DailyLesson {
 			Modifier.padding(8.dp).height(intrinsicSize = IntrinsicSize.Min),
 			verticalAlignment = Alignment.CenterVertically
 		) {
+			val timeTable = if(LessonTableRepository.currentTimeTable == 0) LessonTableView.LESSON_TIME1 else LessonTableView.LESSON_TIME2
+			val startIdx = count.coerceIn(0, timeTable[0].lastIndex)
+			val endIdx = (count + 1).coerceIn(startIdx, timeTable[1].lastIndex)
 
 			Text(
-				text = if(LessonTableRepository.currentTimeTable == 0)
-					"${LessonTableView.LESSON_TIME1[0][count]}\n${LessonTableView.LESSON_TIME1[1][count + 1]}"
-				else "${LessonTableView.LESSON_TIME2[0][count]}\n${LessonTableView.LESSON_TIME2[1][count + 1]}",
+				text = "${timeTable[0][startIdx]}\n${timeTable[1][endIdx]}",
 				color = colorSecondaryText,
 				modifier = Modifier.padding(8.dp)
 			)
