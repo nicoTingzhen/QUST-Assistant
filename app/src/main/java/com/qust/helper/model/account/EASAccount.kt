@@ -41,6 +41,8 @@ open class EASAccount protected constructor(): Account(
 	companion object {
 		var useVpn = Setting.getBoolean(Keys.EA_USE_VPN, false)
 
+		private val entranceTimeData = MutableLiveData(Setting.getInt(Keys.ENTRANCE_TIME, -1))
+
 		fun getInstance(): EASAccount {
 			return if(useVpn) VpnEASAccount.getInstance() else Instance.INSTANCE
 		}
@@ -49,8 +51,6 @@ open class EASAccount protected constructor(): Account(
 	object Instance {
 		val INSTANCE = EASAccount()
 	}
-
-	private var entranceTimeData = MutableLiveData(Setting.getInt(Keys.ENTRANCE_TIME, -1))
 
 	/**
 	 * 入学年份信息
@@ -332,7 +332,7 @@ open class EASAccount protected constructor(): Account(
 
 			val entranceTime = this@EASAccount.entranceTime
 			lessonGroups.keys.forEachIndexed { index, key ->
-				postNoCheck(QustApi.ACADEMIC_INFO, FormBody.Builder().add("xfyqjd_id", key).add("xh_id", accountName).build()).use { html = it.body!!.string() }
+				postNoCheck(QustApi.ACADEMIC_INFO, FormBody.Builder().add("xfyqjd_id", key).add("xh_id", getAccount()).build()).use { html = it.body!!.string() }
 				val array = JSONArray(html)
 				if(array.length() > 0){
 					val group = lessonGroups[key]!!

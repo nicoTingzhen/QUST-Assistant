@@ -35,12 +35,12 @@ class GetMarksViewModel(application: Application) : BaseEasViewModel(application
 	}
 
 	fun queryMarks() {
-		viewModelScope.launch {
-			showDialog("查询中")
-			withContext(Dispatchers.IO){
-				val index = pickYear.intValue
-				val pair = getYearAndTerm()
-				val result = sort(easAccount.queryMark(index, pair.first, pair.second))
+		showDialog("查询中")
+		val index = pickYear.intValue
+		val pair = getYearAndTerm()
+		request(
+			block = {
+				val result = sort(queryMark(index, pair.first, pair.second))
 				try {
 					if(!hasQuerySql[index]){
 						marksData[index] = lessonData.markDao().selectByIndex(index).toTypedArray()
@@ -50,7 +50,6 @@ class GetMarksViewModel(application: Application) : BaseEasViewModel(application
 					if(origData.isEmpty()){
 						lessonData.markDao().insertAll(result)
 						setMark(index, result.toTypedArray())
-							toastOK("查询完成")
 					}else{
 						val difference = result.subtract(origData.toSet())
 						if(difference.isNotEmpty()) {
@@ -58,12 +57,13 @@ class GetMarksViewModel(application: Application) : BaseEasViewModel(application
 							setMark(index, (difference + origData).toTypedArray())
 						}
 					}
+					toastOK("查询完成")
 				}catch(e: Exception){
 					e.printStackTrace()
 				}
-			}
-			clearDialog()
-		}
+			},
+			final = { clearDialog() }
+		)
 	}
 
 	fun selectData(index: Int){

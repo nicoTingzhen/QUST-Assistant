@@ -69,7 +69,7 @@ object SettingPage {
 		}
 	}
 
-	private val timeTableList = arrayOf("冬季 (13:30上课)", "夏季 (14:00上课)" )
+	private val timeTableList = arrayOf("冬季 (13:30上课)", "夏季 (14:00上课, 暂定)")
 
 
 	@Composable
@@ -132,10 +132,10 @@ object SettingPage {
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
 			){ week -> week.toIntOrNull()?.let{ LessonTableRepository.setTotalWeekValue(it) } }
 
-			SwitchItemUI("使用高密时间表（重启app生效）", "使用高密时间表", "使用默认时间表",value = LessonTableRepository.gaomiTimeTable) { LessonTableRepository.setGaomiTimeTable(it) }
+			SwitchItemUI("使用高密时间表", "使用高密时间表", "使用默认时间表",value = LessonTableRepository.gaomiTimeTable) { LessonTableRepository.setGaomiTimeTable(it) }
 
 
-			ListItemUI("设置时间表\n（重启app生效）", LessonTableRepository.currentTimeTable, timeTableList){ _, it -> LessonTableRepository.setTimeTableValue(it) }
+			ListItemUI("设置时间表", LessonTableRepository.currentTimeTable.coerceIn(0, timeTableList.lastIndex), timeTableList){ _, it -> LessonTableRepository.setTimeTableValue(it) }
 		}
 
 		if(showTimePicker){
@@ -160,7 +160,7 @@ object SettingPage {
 				year -> year.toIntOrNull()?.let{ viewModel.setEntranceTimeValue(it) }
 			}
 
-			SwitchItemUI("使用VPN访问教务系统", "使用智慧青科大的VPN访问教务系统，可以解决校外访问教务失败的问题。会减慢查询速度，请仅在需要时打开。重启应用生效", value = viewModel.eaUseVpn) {
+			SwitchItemUI("使用VPN访问教务系统", "使用智慧青科大的VPN访问教务系统，可以解决校外访问教务失败的问题。会减慢查询速度，请仅在需要时打开。", value = viewModel.eaUseVpn) {
 				viewModel.setEaUseVpnValue(it)
 			}
 		}

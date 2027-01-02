@@ -44,7 +44,7 @@ object LessonTableRepository {
 	 * 当前时间表
 	 */
 	val _currentTimeTable = mutableIntStateOf(Setting.getInt(Keys.KEY_TIME_TABLE, 0))
-	val currentTimeTable by mutableIntStateOf(Setting.getInt(Keys.KEY_TIME_TABLE, 0))
+	val currentTimeTable by _currentTimeTable
 	fun setTimeTableValue(value: Int) {
 		_currentTimeTable.value = value
 		Setting.edit { it.putInt(Keys.KEY_TIME_TABLE, value) }
@@ -160,7 +160,7 @@ object LessonTableRepository {
 					if(file?.exists() == true) {
 						try{
 							FileInputStream(file).use { stream ->
-								_lessonTable.value = Json.decodeFromStream<LessonTable>(stream)
+								_lessonTable.value = Json.decodeFromStream<LessonTable>(stream).normalized()
 								_startDay.value = lessonTable.startDay
 								_totalWeek.intValue = lessonTable.totalWeek
 							}

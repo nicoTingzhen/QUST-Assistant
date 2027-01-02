@@ -51,7 +51,13 @@ class VpnEASAccount: EASAccount(){
 	}
 
 	override suspend fun checkLogin(): Boolean {
-		return vpnAccount.checkLogin()
+		val alreadyReady = !vpnAccount.needLogin
+		if(!vpnAccount.checkLogin()) return false
+		if(alreadyReady && !absCheckLogin()) {
+			vpnAccount.needLogin = true
+			return vpnAccount.checkLogin()
+		}
+		return true
 	}
 
 	override suspend fun login(): Boolean {

@@ -18,8 +18,8 @@ android {
 		applicationId = "com.qust.helper"
 		minSdk = 21
 		targetSdk = 34
-		versionCode = 18
-		versionName = "v3.7.2-dev"
+		versionCode = 19
+		versionName = "v3.7.3-dev"
 
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

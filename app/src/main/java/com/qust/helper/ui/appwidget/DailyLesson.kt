@@ -37,7 +37,7 @@ class DailyLesson : AppWidgetProvider() {
 
 	private var times = 0
 
-	private val TIME = arrayOf("上午课程", null, null, null, "下午课程", null, null, null, "晚上课程", null)
+	private val TIME = arrayOf("上午课程", null, null, null, "下午课程", null, null, null, "晚上课程", null, null)
 
 	private fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, vararg appWidgetIds: Int) {
 		val lessonGroups: Array<LessonGroup?> = LessonTableRepository.lessonTable.lessons[LessonTableRepository.dayOfWeek.intValue]
@@ -68,7 +68,7 @@ class DailyLesson : AppWidgetProvider() {
 
 			val lessons: ArrayList<RemoteViews> = ArrayList(lessonGroups.size)
 			for(i in lessonGroups.indices) {
-				if(TIME[i] != null) {
+				if(i < TIME.size && TIME[i] != null) {
 					RemoteViews(context.packageName, R.layout.view_text).let {
 						it.setTextViewText(R.id.view_text, TIME[i])
 						newRemoteView.addView(R.id.widget_day_lesson, it)
@@ -103,12 +103,12 @@ class DailyLesson : AppWidgetProvider() {
 		view.setImageViewBitmap(R.id.widget_lesson_color, getColorBitmap(paint))
 		view.setTextViewText(R.id.widget_lesson_name, lesson.name)
 		view.setTextViewText(R.id.widget_lesson_info,  if(lesson.teacher.isEmpty() || lesson.place.isEmpty()) "${lesson.place}${lesson.teacher}" else "${lesson.place} | ${lesson.teacher}")
+		val timeTable = if(LessonTableRepository.currentTimeTable == 0) LessonTableView.LESSON_TIME1 else LessonTableView.LESSON_TIME2
+		val startIdx = count.coerceIn(0, timeTable[0].lastIndex)
+		val endIdx = (count + lesson.len - 1).coerceIn(startIdx, timeTable[1].lastIndex)
 		view.setTextViewText(
 			R.id.widget_lesson_time,
-			if(LessonTableRepository.currentTimeTable == 0)
-				"${LessonTableView.LESSON_TIME1[0][count]}\n${LessonTableView.LESSON_TIME1[1][count + lesson.len - 1]}"
-			else
-				"${LessonTableView.LESSON_TIME2[0][count]}\n${LessonTableView.LESSON_TIME2[1][count + lesson.len - 1]}"
+			"${timeTable[0][startIdx]}\n${timeTable[1][endIdx]}"
 		)
 		return view
 	}
@@ -122,8 +122,10 @@ class DailyLesson : AppWidgetProvider() {
 		var hasUpdateTime = false
 		var lesson: Lesson
 
-		val timeTable = Data.LESSON_TIME[LessonTableRepository.currentTimeTable]
+		val timeTables = Data.LESSON_TIME
+		val timeTable = timeTables[LessonTableRepository.currentTimeTable.coerceIn(0, timeTables.lastIndex)]
 		for(i in lessonGroups.indices) {
+			if(i >= timeTable.size) break
 			if(pass == 0) {
 				lessonGroups[i]?.getCurrentLesson(currentWeek)?.let {
 					lesson = it
@@ -144,11 +146,11 @@ class DailyLesson : AppWidgetProvider() {
 					(h > 0) -> if(pass == 1) lessonView[count++].setTextViewText(R.id.widget_lesson_status, "已结束")
 
 					(h == 0) ->
-						if(m > 50) {
+						if(m > Data.LESSON_DURATION) {
 							if(pass == 1) lessonView[count++].setTextViewText(R.id.widget_lesson_status, "已结束")
 						} else {
 							lessonView[count].setTextColor(R.id.widget_lesson_status, TEXT_COLORS[0])
-							lessonView[count++].setTextViewText(R.id.widget_lesson_status, (50 - m).toString() + "min后下课")
+							lessonView[count++].setTextViewText(R.id.widget_lesson_status, (Data.LESSON_DURATION - m).toString() + "min后下课")
 							hasUpdateTime = true
 						}
 

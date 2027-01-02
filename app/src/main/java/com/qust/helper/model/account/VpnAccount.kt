@@ -66,10 +66,11 @@ open class VpnAccount(
 		if(!isLogin){
 			needLogin = true
 			throw NeedLoginException()
-		}else{
-			needLogin = false
 		}
-		return afterLogin()
+		val ok = afterLogin()
+		needLogin = !ok
+		if(!ok) throw NeedLoginException()
+		return true
 	}
 
 	override suspend fun login(account: String?, password: String?, saveData: Boolean): Boolean {
@@ -77,10 +78,10 @@ open class VpnAccount(
 		if(!isLogin){
 			needLogin = true
 			throw NeedLoginException()
-		}else{
-			needLogin = false
 		}
-		return afterLogin()
+		val ok = afterLogin()
+		needLogin = !ok
+		return ok
 	}
 
 	@Throws(IOException::class, NeedLoginException::class)

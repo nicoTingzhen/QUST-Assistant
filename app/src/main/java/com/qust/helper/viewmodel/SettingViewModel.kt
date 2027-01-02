@@ -9,6 +9,7 @@ import com.qust.helper.BuildConfig
 import com.qust.helper.data.Keys
 import com.qust.helper.data.Setting
 import com.qust.helper.model.account.EASAccount
+import com.qust.helper.model.account.VpnEASAccount
 import com.qust.helper.ui.theme.Theme
 
 class SettingViewModel: ViewModel() {
@@ -21,7 +22,8 @@ class SettingViewModel: ViewModel() {
 
 	var eaHost by mutableIntStateOf(Setting.getInt(Keys.EA_HOST, 0)); private set
 	fun setEaHostValue(value: Int){
-		EASAccount.getInstance().changeHost(value)
+		EASAccount.Instance.INSTANCE.changeHost(value)
+		VpnEASAccount.getInstance().changeHost(value)
 		eaHost = value
 	}
 

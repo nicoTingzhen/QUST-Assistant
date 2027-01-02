@@ -20,7 +20,7 @@ data class LessonTable(
 	var startDay: Date = Date(),
 	var totalWeek: Int = 1,
 	val lessons: Array<Array<LessonGroup?>> = Array(7) {
-		arrayOfNulls(10)
+		arrayOfNulls(LessonSchedule.MAX_PERIODS)
 	},
 ){
 
@@ -36,11 +36,25 @@ data class LessonTable(
 		this.startDay = DateUtils.YMD.parse(startDay)!!
 	}
 
-	fun getLessonGroupNotNull(week: Int, count: Int): LessonGroup {
-		if(lessons[week][count] == null) {
-			lessons[week][count] = LessonGroup(week + 1, count + 1)
+	/**
+	 * 兼容旧版 10 节本地课表，统一补齐到 7 × MAX_PERIODS
+	 */
+	fun normalized(): LessonTable {
+		if(lessons.size == 7 && lessons.all { it.size == LessonSchedule.MAX_PERIODS }) return this
+		val resized = Array(7) { day ->
+			Array<LessonGroup?>(LessonSchedule.MAX_PERIODS) { slot ->
+				lessons.getOrNull(day)?.getOrNull(slot)
+			}
 		}
-		return lessons[week][count]!!
+		return copy(lessons = resized)
+	}
+
+	fun getLessonGroupNotNull(week: Int, count: Int): LessonGroup {
+		val slot = count.coerceIn(0, lessons[week].lastIndex)
+		if(lessons[week][slot] == null) {
+			lessons[week][slot] = LessonGroup(week + 1, slot + 1)
+		}
+		return lessons[week][slot]!!
 	}
 
 	/**
@@ -57,10 +71,11 @@ data class LessonTable(
 			for(i in 0 until array.length()) {
 				val js = array.getJSONObject(i)
 				val week = js.getInt("xqj")
-				val sp = js.getString("jcs").split("-")
-				val count = sp[0].toInt()
+				if(week !in 1..lessons.size) continue
+				val range = LessonSchedule.parsePeriodRange(js.getString("jcs"), lessons[week - 1].size) ?: continue
+				val count = range.first
 				val lesson = Lesson.loadFromJson(js)
-				lesson.len = sp[1].toInt() - count + 1
+				lesson.len = range.second - range.first + 1
 
 				val j = colors.indexOf(lesson.name)
 				if(j != -1){

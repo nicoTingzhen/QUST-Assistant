@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qust.helper.data.Data
 import com.qust.helper.data.lesson.Lesson
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.data.lesson.LessonTable
 import com.qust.helper.model.LessonTableRepository
 import com.qust.helper.ui.theme.BACKGROUND_COLORS
@@ -101,12 +102,17 @@ class LessonRender(
 		composeWidth = measuredWidth
 		composeHeight = measuredHeight
 		cellWidth = (measuredWidth - timeWidth) / 7
-		cellHeight = (measuredHeight - dateHeight) / 10
+		val slotCount = lessonTable.lessons.firstOrNull()?.size?.coerceAtLeast(1) ?: LessonSchedule.MAX_PERIODS
+		cellHeight = (measuredHeight - dateHeight) / slotCount
 		lessonRenderData = LessonRenderData(hideTeacher, paintT, (cellWidth - (LESSON_PADDING shl 2)), lessonTable)
 		lessonRenderData.calcLessonData()
 	}
 
 	fun updateLessonTable() {
+		if(cellWidth != 0 && composeHeight != 0) {
+			val slotCount = lessonTable.lessons.firstOrNull()?.size?.coerceAtLeast(1) ?: LessonSchedule.MAX_PERIODS
+			cellHeight = (composeHeight - dateHeight) / slotCount
+		}
 		if(cellWidth != 0 && cellHeight != 0) {
 			lessonRenderData = LessonRenderData(hideTeacher, paintT, (cellWidth - (LESSON_PADDING shl 2)), lessonTable)
 			lessonRenderData.calcLessonData()

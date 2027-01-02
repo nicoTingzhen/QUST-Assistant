@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.qust.helper.R
 import com.qust.helper.data.Data
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.model.LessonTableRepository
 import com.qust.helper.ui.theme.LESSON_TEXT_COLORS
 import com.qust.helper.ui.widget.Texts.SingleLineText
@@ -44,27 +45,21 @@ import java.util.Date
 object LessonTableView{
 
 	/**
-	 * 课程时间表
+	 * 课程时间表（动态读取，切换设置后即时生效）
 	 */
-	val LESSON_TIME1 = if(LessonTableRepository.gaomiTimeTable)
-		arrayOf(
-		arrayOf("08:30", "09:20", "10:25", "11:15", "13:30", "14:20", "15:25", "16:15", "18:00", "18:50"),
-		arrayOf("09:15", "10:05", "11:10", "12:00", "14:15", "15:05", "16:10", "17:00", "18:45", "19:35")
-	)else
-		arrayOf(
-			arrayOf("08:00", "09:00", "10:10", "11:10", "13:30", "14:30", "15:40", "16:40", "18:30", "19:30"),
-			arrayOf("08:50", "09:50", "11:00", "12:00", "14:20", "15:20", "16:30", "17:30", "19:20", "20:20")
-		)
+	val LESSON_TIME1: Array<Array<String>>
+		get() = if(LessonTableRepository.gaomiTimeTable) {
+			arrayOf(LessonSchedule.GAOMI_WINTER_START, LessonSchedule.GAOMI_WINTER_END)
+		} else {
+			arrayOf(LessonSchedule.DEFAULT_WINTER_START, LessonSchedule.DEFAULT_WINTER_END)
+		}
 
-	val LESSON_TIME2 = if(LessonTableRepository.gaomiTimeTable)
-		arrayOf(
-		arrayOf("08:30", "09:20", "10:25", "11:15", "14:00", "14:50", "15:55", "16:45", "18:30", "19:20"),
-		arrayOf("09:15", "10:05", "11:10", "12:00", "14:45", "15:35", "16:40", "17:30", "19:15", "20:05")
-	)else
-		arrayOf(
-			arrayOf("08:00", "09:00", "10:10", "11:10", "14:00", "15:00", "16:10", "17:10", "19:00", "20:00"),
-			arrayOf("08:50", "09:50", "11:00", "12:00", "14:50", "15:50", "17:00", "18:00", "19:50", "20:50")
-		)
+	val LESSON_TIME2: Array<Array<String>>
+		get() = if(LessonTableRepository.gaomiTimeTable) {
+			arrayOf(LessonSchedule.GAOMI_SUMMER_START, LessonSchedule.GAOMI_SUMMER_END)
+		} else {
+			arrayOf(LessonSchedule.DEFAULT_SUMMER_START, LessonSchedule.DEFAULT_SUMMER_END)
+		}
 
 	@Composable
 	@OptIn(ExperimentalFoundationApi::class)
@@ -192,28 +187,15 @@ object LessonTableView{
 	@Composable
 	fun LessonTimeBar(time: Array<Array<String>>) {
 		Column(modifier = Modifier.fillMaxHeight()) {
-			if(LessonTableRepository.currentTimeTable == 0)
-				repeat(LESSON_TIME1[0].size){
+			repeat(time[0].size){
 				Column(
 					modifier = Modifier.weight(1F).padding(horizontal = 4.dp),
 					verticalArrangement = Arrangement.Center,
 					horizontalAlignment = Alignment.CenterHorizontally
 				) {
 					Text(text = (it + 1).toString(), style = MaterialTheme.typography.labelMedium)
-					Text(text = LESSON_TIME1[0][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-					Text(text = LESSON_TIME1[1][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-				}
-			}
-			else
-				repeat(LESSON_TIME2[0].size){
-				Column(
-					modifier = Modifier.weight(1F).padding(horizontal = 4.dp),
-					verticalArrangement = Arrangement.Center,
-					horizontalAlignment = Alignment.CenterHorizontally
-				) {
-					Text(text = (it + 1).toString(), style = MaterialTheme.typography.labelMedium)
-					Text(text = LESSON_TIME2[0][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-					Text(text = LESSON_TIME2[1][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+					Text(text = time[0][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+					Text(text = time[1][it], style = MaterialTheme.typography.bodySmall, color = Color.Gray)
 				}
 			}
 		}

@@ -1,6 +1,7 @@
 package com.qust.helper.data
 
 import com.qust.helper.R
+import com.qust.helper.data.lesson.LessonSchedule
 import com.qust.helper.model.LessonTableRepository
 import com.qust.helper.ui.page.DrinkPage
 import com.qust.helper.ui.page.MyPage
@@ -95,17 +96,16 @@ object Data {
 
 	val WEEK_STRING = arrayOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
+	const val LESSON_DURATION = LessonSchedule.LESSON_DURATION
+
 	/**
-	 * 课程时间差 (单位：分钟)
+	 * 课程时间差 (单位：分钟，动态读取)
 	 */
-	val LESSON_TIME = if(LessonTableRepository.gaomiTimeTable)
-		arrayOf(
-		intArrayOf(0, 50, 65, 50, 135, 50, 65, 50, 105, 50),
-		intArrayOf(0, 50, 65, 50, 165, 50, 65, 50, 105, 50)
-	)else
-		arrayOf(
-			intArrayOf(0, 60, 70, 60, 140, 60, 70, 60, 110, 60),
-			intArrayOf(0, 60, 70, 60, 170, 60, 70, 60, 110, 60)
-		)
+	val LESSON_TIME: Array<IntArray>
+		get() = if(LessonTableRepository.gaomiTimeTable) {
+			arrayOf(LessonSchedule.GAOMI_WINTER_DELTAS, LessonSchedule.GAOMI_SUMMER_DELTAS)
+		} else {
+			arrayOf(LessonSchedule.DEFAULT_WINTER_DELTAS, LessonSchedule.DEFAULT_SUMMER_DELTAS)
+		}
 }
 
